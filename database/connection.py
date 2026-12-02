@@ -1,71 +1,34 @@
 import sqlite3
-from sqlite3 import Error
 
-_conn = None
+DB = "database.db"
 
 def create_connection():
-    global _conn
-
-    if _conn is not None:
-        try:
-            return _conn
-        except sqlite3.Error as err:
-            raise err
-
-    try:
-        _conn = sqlite3.connect("database.db")
-    except sqlite3.Error as err:
-        raise err
-
-    return _conn
-
-
-def close_connection():
-    global _conn
-
-    if _conn is not None:
-        _conn.close()
-
+    con = sqlite3.connect(DB)
+    con.execute("PRAGMA foreign_keys = ON")
+    return con
 
 def create_tables():
-    try:
 
-        sql_create_table_list_type = """
-            CREATE TABLE IF NOT EXISTS list_type (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT UNIQUE NOT NULL
-            )
-        
-        """
-
-        sql_create_table_list = """
-            CREATE TABLE IF NOT EXISTS game_list (
-                fk_game INTEGER NOT NULL,
-                fk_list INTEGER NOT NULL,
-                FOREIGN KEY (fk_game) REFERENCES game(game_id),
-                FOREIGN KEY (fk_list) REFERENCES list_type(id),
-                PRIMARY KEY (fk_game, fk_list)
-            )
-        """
-
-        sql_create_table_game = """
-        CREATE TABLE IF NOT EXISTS game(
+    sql_create_table_game_list = """
+        CREATE TABLE IF NOT EXISTS game_list (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            game_id INTEGER NOT NULL,
-            name TEXT NOT NULL, 
-            cover_url TEXT
+            name TEXT NOT NULL UNIQUE
         )
-        """
+    """
 
-        con = create_connection()
+    sql_create_table_game_list_item = """
+        CREATE TABLE IF NOT EXISTS game_list_item (
+            fk_list INTEGER NOT NULL,
+            game_id INTEGER NOT NULL,
 
-        cursor = con.cursor()
+            PRIMARY KEY (fk_list, game_id),
 
-        cursor.execute(sql_create_table_game)
-        cursor.execute(sql_create_table_list_type)
-        cursor.execute(sql_create_table_list)
-        con.commit()
+            FOREIGN KEY (fk_list)
+                REFERENCES game_list(id)
+                ON DELETE CASCADE
+        )
+    """
 
-
-    except Error as er:
-        raise er
+    with create_connection() as con:
+        con.execute(sql_create_table_game_list)
+        con.execute(sql_create_table_game_list_item)
