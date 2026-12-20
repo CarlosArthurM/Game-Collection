@@ -1,13 +1,9 @@
-
 import customtkinter as ctk
-import requests
 
-from database.lists import get_all_lists
-from database.game_list import get_games_by_list, remove_game_from_list
-from services.igdb_service import get_games_by_ids
 from config import COLUMNS
 from components.list_game_card import ListGameCard
 from components.game_details import GameDetails
+from services.list_service import get_lists, get_list_games, remove_game, ListServiceError
 
 
 class ListPage(ctk.CTkFrame):
@@ -33,7 +29,7 @@ class ListPage(ctk.CTkFrame):
         for tab in self.tabview._tab_dict.copy():
             self.tabview.delete(tab)
 
-        lists = get_all_lists()
+        lists = get_lists()
 
         if not lists:
             self.tabview.add("No lists yet")
@@ -50,10 +46,16 @@ class ListPage(ctk.CTkFrame):
             for c in range(COLUMNS):
                 frame.columnconfigure(c, weight=1)
 
-            # 1. Busca os IDs dos jogos no SQLite
-            game_ids = get_games_by_list(list_id)
+            try:
+                games = get_list_games(list_id)
+            except ListServiceError:
+                ctk.CTkLabel(
+                    frame,
+                    text="Could not load games. Check your internet connection.",
+                    text_color="red").pack(pady=20)
+                continue
 
-            if not game_ids:
+            if not games:
                 ctk.CTkLabel(
                     frame,
                     text="No games yet",
@@ -61,71 +63,23 @@ class ListPage(ctk.CTkFrame):
                 ).pack(pady=20)
                 continue
 
-            try:
-                # 2. Busca os dados completos na IGDB
-                games = get_games_by_ids(game_ids)
+            self._render_games(frame, games, list_id)
 
-            except requests.RequestException:
-                ctk.CTkLabel(
-                    frame,
-                    text="Could not load games. Check your internet connection.",
-                    text_color="red"
-                ).pack(pady=20)
-                continue
 
-            if not games:
-                ctk.CTkLabel(
-                    frame,
-                    text="No games found",
-                    text_color="gray"
-                ).pack(pady=20)
-                continue
+    def _render_games(self, frame, games, list_id):
+        for i, game in enumerate(games):
+            card = ListGameCard(frame, game, show_game_details=self._show_game_details, on_remove=lambda g=game, lid=list_id : self._remove_game(g, lid))
 
-            # 3. Formata os dados e cria os cards
-            for i, raw_game in enumerate(games):
-                game = self._format_game(raw_game)
+            card.grid(
+                row = i // COLUMNS,
+                column= i % COLUMNS,
+                padx=8,
+                pady=8,
+                sticky="nsew"
+            )
 
-                card = ListGameCard(
-                    frame,
-                    game,
-                    show_game_details=self._show_game_details,
-                    on_remove=lambda g=game, lid=list_id: self._remove_game(g, lid)
-                )
-
-                card.grid(
-                    row=i // COLUMNS,
-                    column=i % COLUMNS,
-                    padx=8,
-                    pady=8,
-                    sticky="nsew"
-                )
-
-    def _format_game(self, game):
-        return {
-            "id": game["id"],
-            "igdb_ID": game["id"],
-            "name": game.get("name", "Unknown"),
-            "cover": game.get("cover", {}).get("url", "").replace(
-                "t_thumb", "t_cover_big"
-            ),
-            "rating": round(game.get("rating", 0) / 20, 1),
-            "platforms": [
-                {
-                    "name": p["name"],
-                    "logo": p.get("platform_logo", {}).get("url", "").replace(
-                        "t_thumb", "t_logo_med"
-                    )
-                }
-                for p in game.get("platforms", [])
-            ],
-            "genres": ", ".join(
-                genre["name"] for genre in game.get("genres", [])
-            ),
-            "summary": game.get("summary", "")
-        }
-
-    def _remove_game(self, game, list_id):
-        remove_game_from_list(game["igdb_ID"], list_id)
+    def _remove_game(self,game, list_id):
+        remove_game(game['game_id'], list_id)
         self.render()
 
     def _show_game_details(self, game):

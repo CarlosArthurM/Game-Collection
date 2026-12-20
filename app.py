@@ -1,4 +1,5 @@
 import customtkinter as ctk
+from setuptools import command
 
 from database.connection import create_tables
 from pages.home import Home
@@ -30,7 +31,7 @@ class App(ctk.CTk):
 
         self.sidebar.btn_explore.configure(command=lambda: self.redirect_page(self.search_page))
         self.sidebar.btn_ManageList.configure(command=lambda: ListManagerDialog(self, on_close=self.list_page.render))
-        self.sidebar.btn_list.configure(command=lambda: self.redirect_page(self.list_page))
+        self.sidebar.btn_list.configure(command=lambda: (self.list_page.render(), self.redirect_page(self.list_page)))
 
         self.redirect_page(self.home)
 
